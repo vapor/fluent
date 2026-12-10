@@ -2,6 +2,7 @@ import Fluent
 import Testing
 import Vapor
 import VaporTesting
+import NIOPosix
 
 @Suite
 struct OperatorTests {

@@ -10,7 +10,7 @@ public struct FluentCache: Cache {
     let id: DatabaseID?
     let databases: Databases
 
-    public init(id: DatabaseID?, databases: Databases) {
+    public init(id: DatabaseID? = nil, databases: Databases) {
         self.id = id
         self.databases = databases
     }

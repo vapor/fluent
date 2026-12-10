@@ -3,6 +3,7 @@ import Testing
 import Vapor
 import VaporTesting
 import XCTFluent
+import Foundation
 
 @Suite
 struct CacheTests {
@@ -13,15 +14,14 @@ struct CacheTests {
 
     @Test
     func cacheGet() async throws {
-        try await withApp { app in
-            // Setup test db.
-            let test = ArrayTestDatabase()
-            app.databases.use(test.configuration, as: .test)
-            app.migrations.add(CacheEntry.migration)
+        // Setup test db.
+        let test = ArrayTestDatabase()
+        let databases = test.makeDatabases()
+        let migrations = Migrations()
+        migrations.add(CacheEntry.migration)
+        let servicesConfiguration = Application.ServiceConfiguration(cache: .provided(FluentCache(databases: databases)))
 
-            // Configure cache.
-            app.caches.use(.fluent)
-
+        try await withApp(services: servicesConfiguration) { app in
             // simulate cache miss
             test.append([])
             do {
@@ -40,29 +40,28 @@ struct CacheTests {
 
     @Test
     func cacheSet() async throws {
-        try await withApp { app in
-            // Setup test db.
-            let test = CallbackTestDatabase { query in
-                switch query.input[0] {
-                case .dictionary(let dict):
-                    switch dict["value"] {
-                    case .bind(let value as String):
-                        #expect(value == #""bar""#)
-                    default:
-                        Issue.record("unexpected value")
-                    }
+        // Setup test db.
+        let test = CallbackTestDatabase { query in
+            switch query.input[0] {
+            case .dictionary(let dict):
+                switch dict["value"] {
+                case .bind(let value as String):
+                    #expect(value == #""bar""#)
                 default:
-                    Issue.record("unexpected input")
+                    Issue.record("unexpected value")
                 }
-                return [TestOutput(["id": UUID()])]
+            default:
+                Issue.record("unexpected input")
             }
-            app.databases.use(test.configuration, as: .test)
-            app.migrations.add(CacheEntry.migration)
+            return [TestOutput(["id": UUID()])]
+        }
+        let databases = test.makeDatabases()
+        let migrations = Migrations()
+        migrations.add(CacheEntry.migration)
+        let servicesConfiguration = Application.ServiceConfiguration(cache: .provided(FluentCache(databases: databases)))
 
-            // Configure cache.
-            app.caches.use(.fluent)
-
-            try await app.cache.set("foo", to: "bar")
+        try await withApp(services: servicesConfiguration) { app in
+            try await app.cache.set("foo", to: "bar", expiresIn: nil)
         }
     }
 }
