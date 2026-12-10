@@ -3,54 +3,8 @@
 //import NIOConcurrencyHelpers
 //public import Vapor
 //
-//extension Request {
-//    public var db: any Database {
-//        self.db(nil)
-//    }
-//
-//    public func db(_ id: DatabaseID?) -> any Database {
-//        self.db(id, logger: self.logger)
-//    }
-//
-//    public func db(_ id: DatabaseID?, logger: Logger) -> any Database {
-//        self.application.databases.database(
-//            id,
-//            logger: logger,
-//            on: self.eventLoop,
-//            history: self.fluent.history.historyEnabled ? self.fluent.history.history : nil,
-//            // Use map() (not flatMap()) so if pageSizeLimit is non-nil but the value is nil
-//            // the request's "no limit" setting overrides the app's setting.
-//            pageSizeLimit: self.fluent.pagination.pageSizeLimit.map(\.value) ?? self.application.fluent.pagination.pageSizeLimit
-//        )!
-//    }
-//
-//    public var fluent: Fluent {
-//        .init(request: self)
-//    }
-//}
 //
 //extension Application {
-//    public var db: any Database {
-//        self.db(nil)
-//    }
-//
-//    public func db(_ id: DatabaseID?) -> any Database {
-//        self.db(id, logger: self.logger)
-//    }
-//
-//    public func db(_ id: DatabaseID?, logger: Logger) -> any Database {
-//        self.databases.database(
-//            id,
-//            logger: logger,
-//            on: self.eventLoopGroup.any(),
-//            history: self.fluent.history.historyEnabled ? self.fluent.history.history : nil,
-//            pageSizeLimit: self.fluent.pagination.pageSizeLimit
-//        )!
-//    }
-//
-//    public var databases: Databases {
-//        self.fluent.storage.databases
-//    }
 //
 //    public var migrations: Migrations {
 //        self.fluent.storage.migrations
