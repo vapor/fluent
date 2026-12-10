@@ -5,7 +5,7 @@ import NIOPosix
 public protocol ModelCredentialsAuthenticatable: Model, Authenticatable {
     static var usernameKey: KeyPath<Self, Field<String>> { get }
     static var passwordHashKey: KeyPath<Self, Field<String>> { get }
-    func verify(password: String) throws -> Bool
+    func verify(password: String) async throws -> Bool
 }
 
 extension ModelCredentialsAuthenticatable {
@@ -44,7 +44,7 @@ where User: ModelCredentialsAuthenticatable {
 
     func authenticate(credentials: ModelCredentials, for request: Request) async throws {
         if let user = try await User.query(on: databases.database(id: database)).first() {
-            guard try user.verify(password: credentials.password) else {
+            guard try await user.verify(password: credentials.password) else {
                 return
             }
             request.auth.login(user)
