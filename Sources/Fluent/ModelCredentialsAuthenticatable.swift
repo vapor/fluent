@@ -10,7 +10,7 @@ public protocol ModelCredentialsAuthenticatable: Model, Authenticatable {
 extension ModelCredentialsAuthenticatable {
     public static func credentialsAuthenticator(
         database: DatabaseID? = nil
-    ) -> any Authenticator {
+    ) -> any RequestAuthenticator {
         ModelCredentialsAuthenticator<Self>(database: database)
     }
 
@@ -39,15 +39,16 @@ where User: ModelCredentialsAuthenticatable {
 
     public let database: DatabaseID?
 
-    func authenticate(credentials: ModelCredentials, for request: Request) -> EventLoopFuture<Void> {
-        User.query(on: request.db(self.database)).filter(\._$username == credentials.username).first().flatMapThrowing { foundUser in
-            guard let user = foundUser else {
-                return
-            }
-            guard try user.verify(password: credentials.password) else {
-                return
-            }
-            request.auth.login(user)
-        }
+    func authenticate(credentials: ModelCredentials, for request: Request) async throws {
+//        User.query(on: request.db(self.database)).filter(\._$username == credentials.username).first().flatMapThrowing { foundUser in
+//            guard let user = foundUser else {
+//                return
+//            }
+//            guard try user.verify(password: credentials.password) else {
+//                return
+//            }
+//            request.auth.login(user)
+//        }
+        fatalError()
     }
 }
