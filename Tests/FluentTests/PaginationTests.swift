@@ -9,7 +9,8 @@ import Synchronization
 import RoutingKit
 import HTTPTypes
 
-@Suite
+// Serialized to avoid issues with the page limit static var
+@Suite(.serialized)
 struct PaginationTests {
     @Test
     func pagination() async throws {
@@ -128,18 +129,17 @@ struct PaginationTests {
                 #expect(requsetNoCapRes.status == .ok)
                 let resNoCappedTodos = try await requsetNoCapRes.content.decode(Page<Todo>.self)
                 #expect(resNoCappedTodos.items.count == 5, "Request-level override should suspend app-level limit.")
-            }
 
-//            try await app.test(.GET, "todos-request-app-limit?page=1&per=5") { response async throws in
-//                #expect(response.status == .ok)
-//                let todos = try response.content.decode(Page<Todo>.self)
-//                #expect(todos.items.count == 4, "Should be capped by app-level limit.")
-//            }
-//            .test(.GET, "todos-app-limit?page=1&per=5") { response async throws in
-//                #expect(response.status == .ok)
-//                let todos = try response.content.decode(Page<Todo>.self)
-//                #expect(todos.items.count == 4, "Should be capped by app-level limit.")
-//            }
+                let inheritedLimitRes = try await client.get("todos-request-app-limit?page=1&per=5")
+                #expect(inheritedLimitRes.status == .ok)
+                let inheritedLimitTodos = try await inheritedLimitRes.content.decode(Page<Todo>.self)
+                #expect(inheritedLimitTodos.items.count == 4, "An explicit nil should inherit the default limit.")
+
+                let defaultLimitRes = try await client.get("todos-app-limit?page=1&per=5")
+                #expect(defaultLimitRes.status == .ok)
+                let defaultLimitTodos = try await defaultLimitRes.content.decode(Page<Todo>.self)
+                #expect(defaultLimitTodos.items.count == 4, "An omitted limit should inherit the default limit.")
+            }
         }
     }
 }
