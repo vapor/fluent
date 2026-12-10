@@ -1,67 +1,40 @@
 public import FluentKit
-import Foundation
 public import Vapor
+#if canImport(FoundationEssentials)
+public import FoundationEssentials
+#else
+public import Foundation
+#endif
 
-extension Application.Caches {
-    public var fluent: any Cache {
-        self.fluent(nil)
-    }
-
-    public func fluent(_ db: DatabaseID?) -> any Cache {
-        FluentCache(id: db, database: self.application.db(db))
-    }
-}
-
-extension Application.Caches.Provider {
-    public static var fluent: Self {
-        .fluent(nil)
-    }
-
-    public static func fluent(_ db: DatabaseID?) -> Self {
-        .init {
-            $0.caches.use { $0.caches.fluent(db) }
-        }
-    }
-}
-
-private struct FluentCache: Cache {
+public struct FluentCache: Cache {
     let id: DatabaseID?
-    let database: any Database
+    let databases: Databases
 
-    init(id: DatabaseID?, database: any Database) {
+    public init(id: DatabaseID? = nil, databases: Databases) {
         self.id = id
-        self.database = database
+        self.databases = databases
     }
 
-    func get<T>(_ key: String, as type: T.Type) -> EventLoopFuture<T?>
-    where T: Decodable & VaporSendableMetatype {
-        CacheEntry.query(on: self.database)
+    public func get<T>(_ key: String, as type: T.Type) async throws -> T? where T : Decodable, T : Sendable {
+        guard let entry = try await CacheEntry.query(on: self.databases.database(id: id))
             .filter(\.$key == key)
-            .first()
-            .flatMapThrowing { entry -> T? in
-                try entry.map { try JSONDecoder().decode(T.self, from: Data($0.value.utf8)) }
-            }
-    }
-
-    func set(_ key: String, to value: (some Encodable)?) -> EventLoopFuture<Void> {
-        if let value = value {
-            do {
-                let data = try JSONEncoder().encode(value)
-                let entry = CacheEntry(
-                    key: key,
-                    value: String(decoding: data, as: UTF8.self)
-                )
-                return entry.create(on: self.database)
-            } catch {
-                return self.database.eventLoop.makeFailedFuture(error)
-            }
-        } else {
-            return CacheEntry.query(on: self.database).filter(\.$key == key).delete()
+            .first() else {
+            return nil
         }
+        return try JSONDecoder().decode(T.self, from: Data(entry.value.utf8))
     }
 
-    func `for`(_ request: Request) -> Self {
-        .init(id: self.id, database: request.db(self.id))
+    public func set<T>(_ key: String, to value: T?, expiresIn expirationTime: CacheExpirationTime?) async throws where T : Encodable, T : Sendable {
+        if let value {
+            let data = try JSONEncoder().encode(value)
+            let entry = CacheEntry(
+                key: key,
+                value: String(decoding: data, as: UTF8.self)
+            )
+            try await entry.create(on: self.databases.database(id: id))
+        } else {
+            try await CacheEntry.query(on: self.databases.database(id: id)).filter(\.$key == key).delete()
+        }
     }
 }
 

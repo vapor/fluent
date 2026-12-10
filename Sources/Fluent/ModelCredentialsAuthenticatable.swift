@@ -1,17 +1,19 @@
 public import FluentKit
 public import Vapor
+import NIOPosix
 
 public protocol ModelCredentialsAuthenticatable: Model, Authenticatable {
     static var usernameKey: KeyPath<Self, Field<String>> { get }
     static var passwordHashKey: KeyPath<Self, Field<String>> { get }
-    func verify(password: String) throws -> Bool
+    func verify(password: String) async throws -> Bool
 }
 
 extension ModelCredentialsAuthenticatable {
     public static func credentialsAuthenticator(
-        database: DatabaseID? = nil
-    ) -> any Authenticator {
-        ModelCredentialsAuthenticator<Self>(database: database)
+        database: DatabaseID? = nil,
+        databases: Databases
+    ) -> any RequestAuthenticator {
+        ModelCredentialsAuthenticator<Self>(database: database, databases: databases)
     }
 
     var _$username: Field<String> {
@@ -38,13 +40,11 @@ where User: ModelCredentialsAuthenticatable {
     typealias Credentials = ModelCredentials
 
     public let database: DatabaseID?
+    public let databases: Databases
 
-    func authenticate(credentials: ModelCredentials, for request: Request) -> EventLoopFuture<Void> {
-        User.query(on: request.db(self.database)).filter(\._$username == credentials.username).first().flatMapThrowing { foundUser in
-            guard let user = foundUser else {
-                return
-            }
-            guard try user.verify(password: credentials.password) else {
+    func authenticate(credentials: ModelCredentials, for request: Request) async throws {
+        if let user = try await User.query(on: databases.database(id: database)).filter(\._$username == credentials.username).first() {
+            guard try await user.verify(password: credentials.password) else {
                 return
             }
             request.auth.login(user)

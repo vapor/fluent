@@ -1,38 +1,30 @@
 import Fluent
-import NIOConcurrencyHelpers
 import Testing
 import Vapor
 import VaporTesting
 import XCTFluent
+import RoutingKit
 
 @Suite
 struct RepositoryTests {
     @Test
     func repositoryPatternStatic() async throws {
         try await withApp { app in
-            let posts: NIOLockedValueBox<[Post]> = .init([
-                .init(content: "a"),
-                .init(content: "b"),
+            let repository = TestPostRepository(posts: [
+                Post(content: "a"),
+                Post(content: "b")
             ])
 
-            app.posts.use {
-                TestPostRepository(posts: posts.withLockedValue { $0 }, eventLoop: $0.eventLoop)
-            }
+            try await app.register(collection: PostController(repository: repository))
 
-            app.get("foo") { req -> [Post] in
-                try await req.posts.all()
-            }
+            try await app.testing { client in
+                let res1 = try await client.get("posts")
+                try await expectJSONEquals(res1.body.requireString(), repository.posts)
 
-            try await app.test(.GET, "foo") { res async in
-                #expect(res.status == .ok)
-                expectJSONEquals(res.body.string, posts.withLockedValue { $0 })
-            }
+                repository.posts.append(Post(content: "c"))
 
-            posts.withLockedValue { $0.append(.init(content: "c")) }
-
-            try await app.test(.GET, "foo") { res async in
-                #expect(res.status == .ok)
-                expectJSONEquals(res.body.string, posts.withLockedValue { $0 })
+                let res2 = try await client.get("posts")
+                try await expectJSONEquals(res2.body.requireString(), repository.posts)
             }
         }
     }
@@ -41,15 +33,9 @@ struct RepositoryTests {
     func repositoryPatternDatabase() async throws {
         try await withApp { app in
             let test = ArrayTestDatabase()
-            app.databases.use(test.configuration, as: .test)
+            let databases = test.makeDatabases()
 
-            app.posts.use { req in
-                DatabasePostRepository(database: req.db(.test))
-            }
-
-            app.get("foo") { req -> [Post] in
-                try await req.posts.all()
-            }
+            try await app.register(collection: PostController(repository: DatabasePostRepository(databases: databases)))
 
             let posts: [Post] = [
                 .init(id: 1, content: "a"),
@@ -61,42 +47,24 @@ struct RepositoryTests {
                 TestOutput(["id": 2, "content": "b"]),
             ])
 
-            try await app.test(.GET, "foo") { res async in
-                #expect(res.status == .ok)
-                expectJSONEquals(res.body.string, posts)
+            try await app.testing { client in
+                let res = try await client.get("posts")
+                try await expectJSONEquals(res.body.requireString(), posts)
             }
         }
     }
 }
 
-extension ByteBuffer {
-    var string: String {
-        self.getString(at: self.readerIndex, length: self.readableBytes)!
-    }
-}
+private struct PostController: RouteCollection, Sendable {
+    let repository: any PostRepository
 
-extension Request {
-    fileprivate var posts: any PostRepository {
-        self.application.posts.makePosts!(self)
-    }
-}
-
-extension Application {
-    private struct PostRepositoryKey: StorageKey {
-        typealias Value = PostRepositoryFactory
+    func boot(routes: any RoutesBuilder) async throws {
+        routes.get("posts", use: getAll)
     }
 
-    fileprivate var posts: PostRepositoryFactory {
-        get { self.storage[PostRepositoryKey.self] ?? .init() }
-        set { self.storage[PostRepositoryKey.self] = newValue }
-    }
-}
-
-private struct PostRepositoryFactory: @unchecked Sendable {  // not actually Sendable but the compiler doesn't need to know that
-    var makePosts: (@Sendable (Request) -> any PostRepository)?
-
-    mutating func use(_ makePosts: @escaping @Sendable (Request) -> any PostRepository) {
-        self.makePosts = makePosts
+    @Sendable
+    func getAll(req: Request) async throws -> [Post] {
+        try await repository.all()
     }
 }
 
@@ -121,19 +89,22 @@ private final class Post: Model, Content, Equatable, @unchecked Sendable {
     }
 }
 
-private struct TestPostRepository: PostRepository {
-    let posts: [Post]
-    let eventLoop: any EventLoop
+private class TestPostRepository: PostRepository, @unchecked Sendable {
+    var posts: [Post]
+
+    init(posts: [Post]) {
+        self.posts = posts
+    }
 
     func all() async throws -> [Post] { self.posts }
 }
 
 private struct DatabasePostRepository: PostRepository {
-    let database: any Database
+    let databases: Databases
 
-    func all() async throws -> [Post] { try await self.database.query(Post.self).all() }
+    func all() async throws -> [Post] { try await Post.query(on: databases.database()).all() }
 }
 
-private protocol PostRepository {
+private protocol PostRepository: Sendable {
     func all() async throws -> [Post]
 }
