@@ -43,7 +43,7 @@ where User: ModelCredentialsAuthenticatable {
     public let databases: Databases
 
     func authenticate(credentials: ModelCredentials, for request: Request) async throws {
-        if let user = try await User.query(on: databases.database(id: database)).first() {
+        if let user = try await User.query(on: databases.database(id: database)).filter(\._$username == credentials.username).first() {
             guard try await user.verify(password: credentials.password) else {
                 return
             }
