@@ -7,8 +7,19 @@ extension Databases {
         case noDatabaseConfigured
     }
 
-    public func database(id: DatabaseID? = nil) throws(Error) -> any Database {
-        guard let database = self.database(id, logger: Logger.current, on: MultiThreadedEventLoopGroup.singleton.any()) else {
+    /// Resolves a database and records queries in the supplied history, if any.
+    public func database(
+        id: DatabaseID? = nil,
+        history: QueryHistory? = nil
+    ) throws(Error) -> any Database {
+        guard
+            let database = self.database(
+                id,
+                logger: Logger.current,
+                on: MultiThreadedEventLoopGroup.singleton.any(),
+                history: history
+            )
+        else {
             throw Error.noDatabaseConfigured
         }
         return database
