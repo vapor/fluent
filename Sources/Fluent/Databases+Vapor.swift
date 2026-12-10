@@ -13,4 +13,22 @@ extension Databases {
         }
         return database
     }
+
+    public func migrator(migrations: Migrations) -> Migrator {
+        Migrator(databases: self, migrations: migrations, logger: Logger.current, on: MultiThreadedEventLoopGroup.singleton.any())
+    }
+}
+
+extension Migrator {
+    /// Automatically runs forward migrations without confirmation.
+    public func autoMigrate() async throws {
+        try await setupIfNeeded().get()
+        try await prepareBatch().get()
+    }
+
+    /// Automatically runs reverse migrations without confirmation.
+    public func autoRevert() async throws {
+        try await setupIfNeeded().get()
+        try await revertAllBatches().get()
+    }
 }
